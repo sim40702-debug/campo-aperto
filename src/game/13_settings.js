@@ -21,7 +21,7 @@ function defaultSettings() {
     mouse: true,
     padKeys: JSON.parse(JSON.stringify(DEFAULT_PAD)),
     padEnabled: true,         // controller attivo
-    padLayout: 'xbox',        // nomi dei pulsanti: xbox o ps (PlayStation)
+    padLayout: 'auto',        // nomi dei pulsanti: auto (secondo il controller collegato, 0.25.9), xbox o ps (PlayStation)
     vibration: true,          // vibrazione del controller
     intro: true,              // presentazione prima della partita (38_intro.js)
     ballDesign: 'auto',       // modello di pallone (09_render_ball.js): auto = di Natale con il tema di Natale
@@ -80,7 +80,9 @@ function loadSettings() {
   }
   s.teamNames = tn;
   s.deadzone = clamp(Number(s.deadzone) || 0.22, 0.1, 0.4);
-  if (!PAD_NAMES[s.padLayout]) s.padLayout = 'xbox';
+  // 0.25.9: chi non aveva mai scelto (c'era 'xbox' di serie) passa ad "automatico"
+  if (!s.padLayoutChosen) s.padLayout = 'auto';
+  if (s.padLayout !== 'auto' && !PAD_NAMES[s.padLayout]) s.padLayout = 'auto';
   return s;
 }
 // chi vuole sapere quando le impostazioni cambiano (es. i comandi da salvare anche sull'account)

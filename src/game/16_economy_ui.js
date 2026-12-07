@@ -202,7 +202,9 @@ class Economy {
   // ---------- comandi personalizzati sull'account ----------
   // Con l'account i comandi seguono il giocatore su ogni computer; senza, restano solo su questo (localStorage).
   // Vince la configurazione modificata per ultima.
-  controlsOf(s) { return { keys: s.keys, padKeys: s.padKeys, mouse: s.mouse, padLayout: s.padLayout, deadzone: s.deadzone, vibration: s.vibration, assistReceive: s.assistReceive }; }
+  // nomi dei pulsanti (0.25.9): si salvano sull'account solo se scelti a mano (xbox o ps); "automatico" resta su
+  // questo computer (il server finora conosce solo xbox e ps)
+  controlsOf(s) { return { keys: s.keys, padKeys: s.padKeys, mouse: s.mouse, padLayout: s.padLayoutChosen && s.padLayout !== 'auto' ? s.padLayout : undefined, deadzone: s.deadzone, vibration: s.vibration, assistReceive: s.assistReceive }; }
   prefsChanged(s) {
     if (this.applyingPrefs) return;
     const sig = JSON.stringify(this.controlsOf(s));
@@ -236,7 +238,9 @@ class Economy {
       const p = me.prefs;
       if (p.keys) s.keys = Object.assign({}, s.keys, p.keys);
       if (p.padKeys) s.padKeys = Object.assign({}, s.padKeys, p.padKeys);
-      for (const k of ['mouse', 'padLayout', 'deadzone', 'vibration', 'assistReceive']) if (p[k] !== undefined) s[k] = p[k];
+      for (const k of ['mouse', 'deadzone', 'vibration', 'assistReceive']) if (p[k] !== undefined) s[k] = p[k];
+      // 'xbox' sull'account può essere quello di serie delle versioni vecchie: lo si prende solo se è PlayStation
+      if (p.padLayout === 'ps') { s.padLayout = 'ps'; s.padLayoutChosen = true; }
       s.controlsUpdatedAt = p.updatedAt;
       this.g.input.setKeys(s.keys); this.g.input.setPadKeys(s.padKeys); this.g.input.mouseEnabled = s.mouse; this.g.applyPadSettings();
       saveSettings(s);

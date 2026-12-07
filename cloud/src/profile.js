@@ -89,7 +89,7 @@ function cleanPrefs(p) {
     }
     out.padKeys = p2;
   }
-  if (out.padLayout && !['xbox', 'ps'].includes(out.padLayout)) fail(400, 'BAD_PREFS', 'Controller non valido');
+  if (out.padLayout && !['auto', 'xbox', 'ps'].includes(out.padLayout)) fail(400, 'BAD_PREFS', 'Controller non valido');
   if (out.deadzone !== undefined && !(out.deadzone >= 0.1 && out.deadzone <= 0.4)) fail(400, 'BAD_PREFS', 'Zona morta non valida');
   return out;
 }

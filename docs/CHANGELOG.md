@@ -2,6 +2,13 @@
 
 Formato delle versioni: MAGGIORE.MINORE.CORREZIONE (la versione sta in package.json).
 
+## 0.25.9 — 07/12/2026 (controller della PS5)
+- **Controller della PS5 (e PS4)**: funziona anche quando il sistema lo passa al gioco "grezzo" (con un altro ordine
+  dei pulsanti): ✕ conferma, ○ torna indietro, levette e croce al posto giusto.
+- **Nomi dei pulsanti automatici**: con un controller PlayStation il gioco mostra ✕ ○ □ △, L1, R2...; si possono
+  sempre scegliere a mano (Impostazioni, Controlli).
+- **Prova i pulsanti**: nelle impostazioni premi un pulsante e vedi quale ha letto il gioco.
+
 ## 0.25.8 — 30/10/2026 (punizioni sistemate, tre livelli)
 - **Pallone grande come quello vero** da vicino (punizioni, rigori, telecamera dietro al giocatore): prima era
   disegnato più grande e vicino alla porta sembrava enorme. Da lontano resta un po' più grande per vederlo bene. La

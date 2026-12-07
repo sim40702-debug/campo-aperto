@@ -27,7 +27,7 @@ const DEFAULT_PAD = {
 };
 const PAD_NAMES = {
   xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'Croce ↑', 'Croce ↓', 'Croce ←', 'Croce →', 'Guide'],
-  ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', 'Croce ↑', 'Croce ↓', 'Croce ←', 'Croce →', 'PS'],
+  ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', 'Croce ↑', 'Croce ↓', 'Croce ←', 'Croce →', 'PS', 'Touchpad'],
 };
 // azioni di gioco: con queste, nei campi di testo e nei menu la tastiera resta libera
 const GAME_ACTIONS = ['up', 'down', 'left', 'right', 'sprint', 'pass', 'long', 'through', 'shoot', 'switch', 'press', 'dribble'];
@@ -49,6 +49,50 @@ function padName(btn, layout) {
   if (btn === null || btn === undefined || btn < 0) return '—';
   const names = PAD_NAMES[layout] || PAD_NAMES.xbox;
   return names[btn] || ('Pulsante ' + btn);
+}
+
+// ---------- CONTROLLER PLAYSTATION (0.25.9) ----------
+// Il browser di solito dà ogni controller nella "mappatura standard" (l'ordine dei pulsanti Xbox scritto sopra). Il
+// controller della PS5 (DualSense) e quello della PS4 a volte arrivano invece "grezzi", con un altro ordine, secondo
+// il sistema e il collegamento (cavo o Bluetooth): allora ✕ faceva "indietro", la levetta destra leggeva gli assi
+// sbagliati e la croce non andava. Qui li rimettiamo nell'ordine standard, così tutto il resto del gioco funziona uguale.
+
+// è un controller PlayStation? (054c è il numero della Sony)
+function isSonyPad(gp) {
+  // (non basta "Wireless Controller": si chiama così anche quello Xbox; alcuni browser scrivono 54c senza lo zero)
+  return /054c|^54c-|dualsense|dualshock|playstation|sony|ps5|ps4/i.test(String(gp && gp.id || ''));
+}
+
+// croce letta da un "hat" (un solo asse con 8 direzioni: -1 su, poi a passi di 2/7 in senso orario; fermo = più di 1)
+function hatToDpad(v) {
+  if (v === undefined || v > 1.05 || v < -1.05) return [false, false, false, false];
+  const i = Math.round((v + 1) * 3.5) % 8;   // 0 su, 1 su-destra, 2 destra, 3 giù-destra, 4 giù, 5 giù-sinistra, 6 sinistra, 7 su-sinistra
+  return [i === 7 || i === 0 || i === 1, i >= 3 && i <= 5, i >= 5 && i <= 7, i >= 1 && i <= 3];   // su, giù, sinistra, destra
+}
+
+// pulsanti e levette nell'ordine standard: { buttons: [{ pressed, value }...], axes: [lx, ly, rx, ry], kind }
+function readPad(gp) {
+  const B = gp.buttons || [], A = gp.axes || [];
+  const sony = isSonyPad(gp);
+  if (gp.mapping === 'standard' || !sony) return { buttons: B, axes: [A[0], A[1], A[2], A[3]], kind: sony ? 'ps' : 'xbox', raw: '' };
+  const btn = i => B[i] || { pressed: false, value: 0 };
+  const on = v => ({ pressed: v, value: v ? 1 : 0 });
+  let order, axes, dpad, raw;
+  if (A.length >= 10) {
+    // Windows e Mac senza mappatura: □ ✕ ○ △ L1 R1 L2 R2 Create Options L3 R3 PS touchpad; assi: LX LY RX L2 R2 RY ... croce sull'asse 9
+    order = [1, 2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1, -1, -1, -1, 12, 13];
+    axes = [A[0], A[1], A[2], A[5]];
+    dpad = hatToDpad(A[9]);
+    raw = 'hid';
+  } else {
+    // Linux: ✕ ○ △ □ L1 R1 L2 R2 Create Options PS L3 R3; assi: LX LY L2 RX RY R2, croce sugli assi 6 e 7
+    order = [0, 1, 3, 2, 4, 5, 6, 7, 8, 9, 11, 12, -1, -1, -1, -1, 10, 13];
+    axes = [A[0], A[1], A[3], A[4]];
+    dpad = [(A[7] || 0) < -0.5, (A[7] || 0) > 0.5, (A[6] || 0) < -0.5, (A[6] || 0) > 0.5];
+    raw = 'linux';
+  }
+  const buttons = order.map((r, i) => (i >= 12 && i <= 15 ? on(dpad[i - 12]) : r < 0 ? on(false) : btn(r)));
+  return { buttons: buttons, axes: axes, kind: 'ps', raw: raw };
 }
 
 // zona morta radiale: sotto "dz" lo stick è fermo, sopra il valore riparte da 0 (niente scatti)
@@ -75,6 +119,9 @@ class Input {
     this.onUiKey = null;       // tasti dei menu (frecce, Esc) quando non si gioca
     this.onDevice = null;      // cambio di dispositivo (tastiera <-> controller)
     this.onPadConnect = null;  // controller collegato o scollegato
+    this.onPadPress = null;    // un pulsante del controller appena premuto (prova dei pulsanti)
+    this.padKind = 'xbox';     // tipo del controller usato: xbox o ps (PlayStation)
+    this.padRawKind = '';      // '' = mappatura standard; 'hid' o 'linux' = controller PlayStation rimesso in ordine qui
     // controller
     this.padEnabled = true;
     this.deadzone = 0.22;
@@ -205,14 +252,19 @@ class Input {
     let gp = this.padIndex >= 0 ? pads[this.padIndex] : null;
     for (const p of pads) {
       if (!p || !p.connected || p === gp) continue;
-      const active = p.buttons.some(b => b && (b.pressed || b.value > 0.5)) || (p.axes || []).some(a => Math.abs(a) > 0.5);
+      // (gli assi grezzi della PlayStation a riposo non sono a zero: grilletti a -1, croce a 1,29; contano le levette)
+      const st = readPad(p).axes;
+      const active = p.buttons.some(b => b && (b.pressed || b.value > 0.5)) || st.some(a => Math.abs(a || 0) > 0.5);
       if (active || !gp) { gp = p; this.padIndex = p.index; this.padId = p.id; this.padRaw = []; this.padBlock.clear(); if (active) break; }
     }
     if (!gp || !gp.connected) { this.padDown = []; this.stick = [0, 0]; this.rstick = [0, 0]; return; }
+    // pulsanti e levette nell'ordine standard (anche per il controller PlayStation "grezzo")
+    const P = readPad(gp);
+    this.padKind = P.kind; this.padRawKind = P.raw;
     let used = false;
-    const n = gp.buttons.length;
+    const n = P.buttons.length;
     for (let i = 0; i < n; i++) {
-      const b = gp.buttons[i];
+      const b = P.buttons[i];
       // i grilletti analogici contano come premuti oltre metà corsa
       const on = !!b && (i === 6 || i === 7 ? b.value > 0.35 : (b.pressed || b.value > 0.5));
       const was = !!this.padRaw[i];
@@ -223,12 +275,13 @@ class Input {
       this.padDown[i] = true;
       if (!was) {
         this.padJust[i] = true;
+        if (this.onPadPress) this.onPadPress(i);   // prova dei pulsanti nelle impostazioni
         if (this.padCapture) { const fn = this.padCapture; this.padCapture = null; this.padBlock.add(i); this.padDown[i] = false; this.padJust[i] = false; fn(i); continue; }
         const a = this.actionOfPad(i);
         if (a && this.onAction && this.gameKeysActive) this.onAction(a);
       }
     }
-    const ax = gp.axes || [];
+    const ax = P.axes;
     this.stick = applyDeadzone(ax[0] || 0, ax[1] || 0, this.deadzone);
     this.rstick = applyDeadzone(ax[2] || 0, ax[3] || 0, Math.max(this.deadzone, 0.3));
     if (this.stick[0] || this.stick[1] || this.rstick[0] || this.rstick[1]) used = true;
