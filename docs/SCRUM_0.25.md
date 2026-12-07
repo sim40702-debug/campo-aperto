@@ -27,6 +27,7 @@ console, `npm test` e test nel browser superati, prestazioni controllate, CHANGE
 | 8 | Barriera da tre; punizione disegnata col mouse (oppure come prima) | 0.25.6 |
 | 9 | Togliere le luci fastidiose sul campo "come raggi solari" (segnalate su Mac) | 0.25.7 |
 | 10 | Punizioni: pallone troppo grande rispetto alla porta (porta da lasciare com'è), punizioni che a volte non vanno, tre livelli (facili, difficili, impossibili), anteprime dei palloni | 0.25.8 |
+| 11 | Far funzionare il controller della PS5 | 0.25.9 |
 
 ## Review degli sprint
 
@@ -157,3 +158,24 @@ console, `npm test` e test nel browser superati, prestazioni controllate, CHANGE
   esercizi, pallone di Natale automatico).
 - **Prove**: `novita025_browser_test.py` 30/30, novita 31/31, novita024 43/43, novita023 21/21, browser 31/31,
   grafica 19/19, comandi 27/27, sensazioni 10/10, Natale 21/21, `npm test`.
+
+### Sprint 0.25.9 — Controller della PS5: fatto
+- **Richiesta del Product Owner**: "una nuova versione in cui vada il controller della PS5".
+- **Causa**: il gioco leggeva i controller solo nella "mappatura standard" (ordine Xbox). Il DualSense (e il
+  DualShock 4) a volte arriva "grezzo", secondo il sistema e il collegamento: ✕ diventava "indietro", la levetta
+  destra leggeva gli assi dei grilletti e la croce (un solo asse con 8 direzioni) non andava. In più i nomi dei
+  pulsanti restavano quelli Xbox finché non si cambiavano a mano.
+- **Controller** (`11_input.js`): `isSonyPad` riconosce PS4 e PS5 dal codice Sony (054c) o dal nome (non da
+  "Wireless Controller", che è anche il nome di quello Xbox); `readPad` rimette in ordine standard pulsanti, levette e
+  croce nei due formati grezzi (Windows/Mac: □ ✕ ○ △, croce sull'asse 9; Linux: ✕ ○ △ □, croce sugli assi 6 e 7).
+  Il resto del gioco non cambia.
+- **Impostazioni**: nomi dei pulsanti "Automatico" (nuovo, di serie: ✕ ○ □ △ con un controller PlayStation), Xbox,
+  PlayStation; "Prova i pulsanti" mostra quale pulsante ha letto il gioco. Chi non aveva mai scelto passa ad
+  Automatico. Sull'account si salvano solo i nomi scelti a mano; il server accetta anche "auto" (dal prossimo
+  aggiornamento del server).
+- **Test**: nuovo `controller_ps_browser_test.py` 14/14 (PS5 standard, grezzo Windows/Mac, grezzo Linux, Xbox,
+  prova dei pulsanti, partita). `controls_browser_test.py` sistemato (a dicembre nel menu c'è la Partita di Natale;
+  attese fisse troppo corte con il rendering lento): 27/27 tre volte. novita025 30/30, novita 31/31, browser 31/31,
+  `npm test`, server 124/124.
+- **Limite**: senza un controller vero qui le prove usano controller finti con gli ordini noti; se sul Mac qualcosa
+  non corrisponde, la riga "Prova i pulsanti" dice cosa legge il gioco.

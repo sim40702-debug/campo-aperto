@@ -51,15 +51,21 @@ async def main():
         f2 = await pg.evaluate("document.activeElement.id")
         await tap(pg, 13)
         f3 = await pg.evaluate("document.activeElement.id")
-        # Home: Gioca, sotto le caselle larghe Partita di Natale (tema di Natale, 0.22) e Competizioni
-        check('controller: la croce sposta la selezione nel menu', f1 == 'btn-quick' and f2 == 'btn-xmas' and f3 == 'btn-comps', (f1, f2, f3))
-        await tap(pg, 12); await tap(pg, 12)   # su, su: torna a Gioca
+        # Home: Gioca, sotto le caselle larghe (Partita di Natale solo nel periodo di Natale, poi Competizioni...).
+        # A dicembre Gioca può essere già selezionato all'apertura: conta che la croce si sposti su pulsanti diversi del menu
+        check('controller: la croce sposta la selezione nel menu', len({f1, f2, f3}) == 3 and all(f.startswith('btn-') for f in (f1, f2, f3)), (f1, f2, f3))
+        for _ in range(5):   # su finché si torna a Gioca
+            if await pg.evaluate("document.activeElement.id") == 'btn-quick': break
+            await tap(pg, 12)
+        # (con il rendering lento si aspetta che la schermata cambi, fino a 10 secondi)
+        async def screen_is(name):
+            try: await pg.wait_for_function("game.screen===%r" % name, timeout=10000); return True
+            except Exception: return False
+        sel = await pg.evaluate("document.activeElement.id")
         await tap(pg, 0)    # A
-        await pg.wait_for_timeout(200)
-        check('controller: A apre la schermata selezionata', await pg.evaluate("game.screen==='setup'"))
+        check('controller: A apre la schermata selezionata', await screen_is('setup'), sel)
         await tap(pg, 1)    # B
-        await pg.wait_for_timeout(200)
-        check('controller: B torna indietro', await pg.evaluate("game.screen==='menu'"))
+        check('controller: B torna indietro', await screen_is('menu'))
 
         # ---- schermata comandi (tastiera)
         await pg.click('#btn-controls'); await pg.wait_for_timeout(200)
@@ -97,7 +103,8 @@ async def main():
         check('riquadri dei comandi con i nomi del controller', chip == 'A', chip)
         await tap(pg, 0)
         await pg.wait_for_function("game.match.state==='PLAY'", timeout=20000)
-        to = await pg.evaluate("(()=>{const pp=game.match.pendingPass; return pp&&pp.to? pp.to.team.index : -1})()")
+        # passaggio ancora in viaggio verso un compagno, oppure (rendering lento) già arrivato: conta chi ha il pallone
+        to = await pg.evaluate("(()=>{const m=game.match, pp=m.pendingPass, k=m.lastKick; if (pp&&pp.to) return pp.to.team.index; return k&&k.kind==='pass'&&k.player.team.index===0&&m.ball.owner? m.ball.owner.team.index : -1})()")
         check('calcio d inizio con A senza direzione: palla a un compagno', to == 0, to)
         # levetta sinistra: il calciatore si muove verso +x
         await pg.evaluate("(()=>{window.__p=game.match.humans[0].player; window.__x0=__p.x; __pad.axes=[1,0,0,0];})()")

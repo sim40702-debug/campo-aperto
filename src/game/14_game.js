@@ -538,7 +538,7 @@ class Game {
     btn._t = setTimeout(() => { btn._armed = false; btn.classList.remove('confirm'); btn.textContent = orig; }, 3000);
   }
   pauseHint() {
-    return this.btn('pause') + ' riprende, ' + this.btn('help') + ' mostra i comandi' + (this.input.lastDevice === 'pad' ? ', ' + padName(1, this.settings.padLayout) + ' torna indietro' : '');
+    return this.btn('pause') + ' riprende, ' + this.btn('help') + ' mostra i comandi' + (this.input.lastDevice === 'pad' ? ', ' + padName(1, this.padLayout()) + ' torna indietro' : '');
   }
 
   renderPauseTactics() {
@@ -609,16 +609,24 @@ class Game {
   // nome del comando per il dispositivo in uso (tastiera o controller)
   btn(action) {
     const I = this.input;
-    if (I.lastDevice === 'pad' && I.pad[action] !== null && I.pad[action] !== undefined) return padName(I.pad[action], this.settings.padLayout);
+    if (I.lastDevice === 'pad' && I.pad[action] !== null && I.pad[action] !== undefined) return padName(I.pad[action], this.padLayout());
     const k = I.keys[action];
     return keyName(k[0] || k[1]);
+  }
+  // nomi dei pulsanti da mostrare: quelli scelti, oppure (automatico) quelli del controller collegato
+  padLayout() {
+    const L = this.settings.padLayout;
+    return L === 'auto' ? (this.input.padKind || 'xbox') : L;
   }
   onPadConnect(on, gp) {
     const name = String(gp && gp.id || 'controller').replace(/\s*\(.*$/, '').slice(0, 40) || 'controller';
     if (on) {
-      let t = 'Controller collegato: ' + name;
+      // il controller PlayStation si riconosce dal nome: i nomi dei pulsanti diventano subito ✕ ○ □ △
+      if (isSonyPad(gp)) this.input.padKind = 'ps';
+      let t = 'Controller collegato: ' + (isSonyPad(gp) ? 'PlayStation (' + name + ')' : name);
       if (!this.settings.padEnabled) t += ' (disattivato nelle impostazioni)';
-      else if (gp && gp.mapping !== 'standard') t += '. Mappatura non standard: se i pulsanti non corrispondono, cambiali in Impostazioni, Controlli.';
+      // il controller PlayStation "grezzo" lo rimettiamo in ordine noi (11_input.js); gli altri no
+      else if (gp && gp.mapping !== 'standard' && !isSonyPad(gp)) t += '. Mappatura non standard: se i pulsanti non corrispondono, cambiali in Impostazioni, Controlli.';
       this.toast(t);
     } else {
       this.toast('Controller scollegato', true);
@@ -762,7 +770,7 @@ class Game {
     else this.showScreen('menu');
   }
   renderHelp() {
-    const I = this.input, L = this.settings.padLayout;
+    const I = this.input, L = this.padLayout();
     const k = a => { const ks = I.keys[a].filter(Boolean); return ks.length ? ks.map(keyName).join(' / ') : '—'; };
     const g = a => padName(I.pad[a], L);
     const mouse = this.settings.mouse;
@@ -913,7 +921,14 @@ class Game {
     $('st-mouse').onchange = () => { s.mouse = $('st-mouse').checked; this.input.mouseEnabled = s.mouse; save(); };
     $('st-pad').checked = s.padEnabled;
     $('st-pad').onchange = () => { s.padEnabled = $('st-pad').checked; this.applyPadSettings(); save(); this.renderSettings(); };
-    this.segmented('st-padlayout', [{ label: 'Xbox', value: 'xbox' }, { label: 'PlayStation', value: 'ps' }], s.padLayout, v => { s.padLayout = v; this.chipKey = null; save(); this.renderSettings(); });
+    this.segmented('st-padlayout', [{ label: 'Automatico', value: 'auto' }, { label: 'Xbox', value: 'xbox' }, { label: 'PlayStation', value: 'ps' }], s.padLayout, v => { s.padLayout = v; s.padLayoutChosen = true; this.chipKey = null; save(); this.renderSettings(); });
+    // prova dei pulsanti (0.25.9): premi un pulsante e qui si vede quale ha letto il gioco
+    $('st-padtest').textContent = this.input.padConnected() ? tr('Premi un pulsante del controller…') : '—';
+    this.input.onPadPress = i => {
+      if (this.screen !== 'settings') return;
+      const I = this.input;
+      $('st-padtest').textContent = tr('Hai premuto:') + ' ' + padName(i, this.padLayout()) + (I.padRawKind ? '  (' + tr('controller PlayStation rimesso in ordine dal gioco') + ')' : '');
+    };
     $('st-vib').checked = s.vibration;
     $('st-vib').onchange = () => { s.vibration = $('st-vib').checked; this.applyPadSettings(); save(); if (s.vibration) this.input.rumble(200, 0.6, 0.6); };
     const dz = $('st-dz');
@@ -950,7 +965,7 @@ class Game {
 
   renderKeys() {
     const box = $('st-keys');
-    const L = this.settings.padLayout;
+    const L = this.padLayout();
     box.innerHTML = '<span class="kh">Azione</span><span class="kh">Tasto</span><span class="kh">Alternativo</span><span class="kh">Controller</span>';
     const saveKeys = () => {
       this.settings.keys = JSON.parse(JSON.stringify(this.input.keys));
@@ -1455,7 +1470,7 @@ class Game {
     const want = this.chipContext();
     if (want !== this.chipCtx) { this.chipCtxT += dt || 0; if (this.chipCtxT > 0.3) { this.chipCtx = want; this.chipCtxT = 0; } }
     else this.chipCtxT = 0;
-    const key = this.chipCtx + '|' + this.input.lastDevice + '|' + this.settings.padLayout;
+    const key = this.chipCtx + '|' + this.input.lastDevice + '|' + this.padLayout();
     if (key === this.chipKey) return;
     this.chipKey = key;
     const list = this.chipCtx === 'def'
